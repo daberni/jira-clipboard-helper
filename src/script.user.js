@@ -1,4 +1,4 @@
-﻿const EXTENSION_TYPE = "jira-copy-comments";
+const EXTENSION_TYPE = "jira-copy-comments";
 const FLASH_CLASS_SUCCESS = "flash-success";
 const FLASH_CLASS_ERROR = "flash-error";
 const TOAST_CLASS = "jcc-toast";
@@ -15,11 +15,13 @@ const SELECTORS = {
 const ICONS = {
     copy: {
         viewBox: "0 0 24 24",
-        path: "M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"
+        strokeWidth: 2,
+        path: "M4 7h16M4 12h16M4 17h10"
     },
     branch: {
         viewBox: "0 0 24 24",
-        path: "M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z"
+        strokeWidth: 1.6,
+        path: "M8.8 6A1.8 1.8 0 1 1 5.2 6A1.8 1.8 0 1 1 8.8 6ZM18.8 6A1.8 1.8 0 1 1 15.2 6A1.8 1.8 0 1 1 18.8 6ZM8.8 18A1.8 1.8 0 1 1 5.2 18A1.8 1.8 0 1 1 8.8 18ZM7 7.8V16.2M7 12h8a2 2 0 0 0 2-2V8.2"
     }
 };
 
@@ -134,16 +136,16 @@ function showToast(text, isError) {
     }
 
     const toast = document.createElement("div");
-    toast.className = TOAST_CLASS + (isError ? " is-error" : "");
+    toast.className = TOAST_CLASS + (isError ? " error" : "");
     toast.innerText = text;
     document.body.append(toast);
 
     window.requestAnimationFrame(() => {
-        toast.classList.add("is-visible");
+        toast.classList.add("visible");
     });
 
     window.setTimeout(() => {
-        toast.classList.remove("is-visible");
+        toast.classList.remove("visible");
         window.setTimeout(() => toast.remove(), 180);
     }, 1900);
 }
@@ -157,10 +159,13 @@ function formatToastPreview(action, message) {
 function createIconElement(icon) {
     const svgNs = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNs, "svg");
-    svg.setAttribute("fill", "currentColor");
     svg.setAttribute("height", "24");
     svg.setAttribute("width", "24");
     svg.setAttribute("viewBox", icon.viewBox);
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", String(icon.strokeWidth));
+    svg.setAttribute("stroke-linejoin", "round");
     const path = document.createElementNS(svgNs, "path");
     path.setAttribute("d", icon.path);
     svg.append(path);
@@ -174,7 +179,27 @@ function createActionButton(action) {
     const iconWrapper = document.createElement("span");
     iconWrapper.append(createIconElement(action.icon));
     button.append(iconWrapper);
+
+    let successStateTimeoutId = null;
+    function clearSuccessState() {
+        if (successStateTimeoutId) {
+            window.clearTimeout(successStateTimeoutId);
+            successStateTimeoutId = null;
+        }
+        button.classList.remove("success");
+    }
+
+    function showSuccessIconTemporarily() {
+        clearSuccessState();
+        button.classList.add("success");
+        successStateTimeoutId = window.setTimeout(() => {
+            button.classList.remove("success");
+            successStateTimeoutId = null;
+        }, 1500);
+    }
+
     button.addEventListener("click", async () => {
+        clearSuccessState();
         const issue = getCurrentIssue();
         if (!issue) {
             button.classList.add("error");
@@ -187,6 +212,7 @@ function createActionButton(action) {
         button.classList.toggle("error", !result.success);
         flashResult(button, result.success);
         if (result.success) {
+            showSuccessIconTemporarily();
             showToast(formatToastPreview(action, result.message), false);
         } else {
             showToast("Copy failed. Please try again.", true);
@@ -195,12 +221,13 @@ function createActionButton(action) {
     return button;
 }
 
-function createActionContainer(action) {
+function createActionContainer() {
     const container = document.createElement("div");
     container.dataset.type = EXTENSION_TYPE;
-    container.dataset.action = action.id;
     container.className = "jcc-n-container";
-    container.append(createActionButton(action));
+    ACTIONS.forEach((action) => {
+        container.append(createActionButton(action));
+    });
     return container;
 }
 
@@ -209,12 +236,10 @@ function ensureButtonsAt(hostElement) {
         return;
     }
 
-    ACTIONS.forEach((action) => {
-        const selector = '[data-type="' + EXTENSION_TYPE + '"][data-action="' + action.id + '"]';
-        if (!hostElement.querySelector(selector)) {
-            hostElement.insertBefore(createActionContainer(action), hostElement.firstChild);
-        }
-    });
+    const selector = '.jcc-n-container[data-type="' + EXTENSION_TYPE + '"]';
+    if (!hostElement.querySelector(selector)) {
+        hostElement.insertBefore(createActionContainer(), hostElement.firstChild);
+    }
 }
 
 function render() {
