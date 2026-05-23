@@ -65,6 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           npx web-ext sign \
+            --channel=listed \
             --source-dir dist/firefox \
             --artifacts-dir dist/firefox-signed \
             --api-key "$AMO_JWT_ISSUER" \
