@@ -19,16 +19,59 @@ permissions:
   contents: read
 
 jobs:
-  release-firefox:
+  build:
     runs-on: ubuntu-latest
-    env:
-      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
-      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+    outputs:
+      version: ${{ steps.build.outputs.version }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Build Firefox package
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/build-target.sh firefox
+
+          VERSION="$(jq -r '.version' targets/firefox/manifest.json)"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload built dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: firefox-dist-${{ env.VERSION }}
+          path: dist/firefox
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload unsigned artifact
+        if: ${{ github.event_name != 'push' && github.event.inputs.publish != 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: firefox-unsigned-addon-${{ env.VERSION }}
+          path: dist/jira-clipboard-helper-firefox-${{ env.VERSION }}.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: firefox-amo
+      url: https://addons.mozilla.org/en-US/firefox/addon/jira-clipboard-helper/
+    env:
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+
+    steps:
       - name: Validate required secrets
         shell: bash
         run: |
@@ -45,22 +88,17 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Build Firefox package
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./scripts/build-target.sh firefox
-
-          VERSION="$(jq -r '.version' targets/firefox/manifest.json)"
-          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: Download built dist
+        uses: actions/download-artifact@v7
+        with:
+          name: firefox-dist-${{ needs.build.outputs.version }}
+          path: dist/firefox
 
       - name: Install web-ext
-        if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
         shell: bash
         run: npm install --no-save web-ext
 
       - name: Sign with AMO
-        if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -72,17 +110,8 @@ jobs:
             --api-secret "$AMO_JWT_SECRET"
 
       - name: Upload signed artifact
-        if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
         uses: actions/upload-artifact@v7
         with:
-          name: firefox-signed-addon-${{ env.VERSION }}
+          name: firefox-signed-addon-${{ needs.build.outputs.version }}
           path: dist/firefox-signed/*
-          if-no-files-found: error
-
-      - name: Upload unsigned artifact
-        if: ${{ github.event_name != 'push' && github.event.inputs.publish != 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: firefox-unsigned-addon-${{ env.VERSION }}
-          path: dist/jira-clipboard-helper-firefox-${{ env.VERSION }}.zip
           if-no-files-found: error

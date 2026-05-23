@@ -17,21 +17,57 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    env:
-      EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
-      PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
-      WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-      SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      zip_name: ${{ steps.build.outputs.zip_name }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
 
+      - name: Build extension zip
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/build-target.sh chrome
+
+          VERSION="$(jq -r '.version' targets/chrome/manifest.json)"
+          ZIP_NAME="jira-clipboard-helper-chrome-${VERSION}.zip"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Created dist/${ZIP_NAME}"
+
+      - name: Upload Chrome artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: chrome-addon-${{ steps.build.outputs.zip_name }}
+          path: dist/${{ steps.build.outputs.zip_name }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: chrome-web-store
+      url: https://chromewebstore.google.com/detail/${{ secrets.CWS_EXTENSION_ID }}
+    env:
+      EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+      PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+      WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+      ZIP_NAME: ${{ needs.build.outputs.zip_name }}
+
+    steps:
       - name: Validate required secrets
         shell: bash
         run: |
@@ -43,6 +79,12 @@ jobs:
             fi
           done
 
+      - name: Download Chrome artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: chrome-addon-${{ needs.build.outputs.zip_name }}
+          path: dist
+
       - name: Authenticate to Google Cloud (OIDC)
         id: auth
         uses: google-github-actions/auth@v3
@@ -51,18 +93,6 @@ jobs:
           service_account: ${{ env.SERVICE_ACCOUNT }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-
-      - name: Build extension zip
-        shell: bash
-        run: |
-          set -euo pipefail
-          ./scripts/build-target.sh chrome
-
-          VERSION="$(jq -r '.version' targets/chrome/manifest.json)"
-          ZIP_NAME="jira-clipboard-helper-chrome-${VERSION}.zip"
-
-          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
-          echo "Created dist/${ZIP_NAME}"
 
       - name: Upload package to Chrome Web Store
         shell: bash
@@ -81,15 +111,7 @@ jobs:
             exit 1
           fi
 
-      - name: Upload Chrome artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: chrome-addon-${{ env.ZIP_NAME }}
-          path: dist/${{ env.ZIP_NAME }}
-          if-no-files-found: error
-
       - name: Publish item
-        if: ${{ github.event_name == 'push' || github.event.inputs.publish == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
