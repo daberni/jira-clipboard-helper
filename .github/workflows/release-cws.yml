@@ -59,7 +59,7 @@ jobs:
       id-token: write
     environment:
       name: chrome-web-store
-      url: https://chromewebstore.google.com/detail/${{ secrets.CWS_EXTENSION_ID }}
+      url: https://chromewebstore.google.com/detail/gghpgmofodogbjamjpglpbjjlhcjajhf
     env:
       EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
       PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
