@@ -68,11 +68,11 @@ jobs:
       name: firefox-amo
       url: https://addons.mozilla.org/en-US/firefox/addon/jira-clipboard-helper/
     env:
-      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_ISSUER: ${{ vars.AMO_JWT_ISSUER }}
       AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
 
     steps:
-      - name: Validate required secrets
+      - name: Validate configuration
         shell: bash
         run: |
           set -euo pipefail
