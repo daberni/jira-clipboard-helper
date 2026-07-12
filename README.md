@@ -3,7 +3,7 @@
 <a href="https://chromewebstore.google.com/detail/gghpgmofodogbjamjpglpbjjlhcjajhf"><img src="docs/chrome-web-store-badge-rounded.png" alt="Available in the Chrome Web Store" height="58"></a>
 <a href="https://addons.mozilla.org/en-US/firefox/addon/jira-clipboard-helper/"><img src="docs/get-the-addon-firefox.svg" alt="Get the add-on for Firefox" height="58"></a>
 
-Chrome extension that adds quick copy buttons to Jira so you can copy issue key + summary and branch-friendly names in one click.
+Browser extension that adds quick copy buttons to Jira so you can copy issue key + summary and branch-friendly names in one click.
 
 ## What It Does
 
@@ -30,6 +30,10 @@ Because Jira UI markup changes over time, specific placements can occasionally b
 Install from the Chrome Web Store:
 
 - https://chrome.google.com/webstore/detail/gghpgmofodogbjamjpglpbjjlhcjajhf
+
+Install via Firefox Add-Ons:
+
+- https://addons.mozilla.org/en-US/firefox/addon/jira-clipboard-helper/
 
 ## How To Use
 
