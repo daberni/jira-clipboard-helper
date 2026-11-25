@@ -51,7 +51,29 @@
       } else {
         assert(hasSuccessFlash, "clipboard stub unavailable: using success flash as fallback signal");
       }
+    })
+    .then(async function () {
+      const legacySummary = document.querySelector('[data-testid="issue.views.issue-base.foundation.summary.heading"]');
+      const workItemSummary = document.createElement("h1");
+      workItemSummary.dataset.testid = "work.item.summary.heading";
+      workItemSummary.textContent = legacySummary.textContent;
+      legacySummary.replaceWith(workItemSummary);
 
+      const copyTextButton = dialogHost.querySelector('[data-action="copy-text"]');
+      const copyBranchButton = dialogHost.querySelector('[data-action="copy-branch"]');
+      copyTextButton.click();
+      copyBranchButton.click();
+      await new Promise(function (resolve) { setTimeout(resolve, 20); });
+
+      if (window.__clipboardStubActive) {
+        assert(window.__clipboardWrites[1] === "TIMR-5824 Use MySQL for unit and integration tests", "copies key and summary from the new Jira heading");
+        assert(window.__clipboardWrites[2] === "feature/TIMR-5824-Use_MySQL_for_unit_and_integra", "copies the branch name from the new Jira heading");
+      } else {
+        assert(copyTextButton.classList.contains("flash-success"), "key and summary copy succeeds with the new Jira heading");
+        assert(copyBranchButton.classList.contains("flash-success"), "branch copy succeeds with the new Jira heading");
+      }
+    })
+    .then(function () {
       if (failed === 0) {
         lines.unshift("All smoke tests passed.");
       } else {

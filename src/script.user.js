@@ -5,7 +5,7 @@ const TOAST_CLASS = "jcc-toast";
 
 const SELECTORS = {
     issueKey: '[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]',
-    issueSummary: '[data-testid="issue.views.issue-base.foundation.summary.heading"]',
+    issueSummary: '[data-testid="issue.views.issue-base.foundation.summary.heading"], h1[data-testid="work.item.summary.heading"]',
     bitbucketCreateBranch: 'a[href*="https://bitbucket.org/branch/create"]',
     issueHeaderContainer: "#jira-issue-header-actions > div > div",
     dialogHeaderContainer: "#jira-issue-header > div > div > div > div > div + div > div",
