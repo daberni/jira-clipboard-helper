@@ -35,6 +35,21 @@
       border-radius: 6px;
       min-height: 44px;
     }
+    .work-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .work-item-actions button {
+      height: 32px;
+    }
+    .quick-add-group {
+      display: flex;
+      align-items: start;
+    }
+    .quick-add-actions {
+      max-width: 210px;
+    }
     #results {
       white-space: pre-wrap;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -105,6 +120,28 @@
     <h2 style="margin-top:0">Smoke Results</h2>
     <div id="results">Running...</div>
   </div>
+
+  <template id="work-item-header">
+    <div id="jira-issue-header">
+      <div>
+        <div>
+          <div>
+            <div class="work-item-actions">
+              <div role="presentation"><button type="button">Apps</button></div>
+              <div class="quick-add-group">
+                <div class="quick-add-actions">
+                  <div role="presentation">
+                    <button type="button" data-testid="work-item-quick-add.dropdown--trigger">Add</button>
+                  </div>
+                </div>
+              </div>
+              <button type="button">Agents</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
 
   <script>
     window.__clipboardWrites = [];

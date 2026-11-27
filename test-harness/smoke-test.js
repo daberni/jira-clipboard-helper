@@ -42,6 +42,9 @@
       const flashes = mainHost.querySelectorAll(".flash-success, .flash-error").length;
       assert(flashes >= 1, "click triggers visual flash class");
       const hasSuccessFlash = mainHost.querySelectorAll(".flash-success").length >= 1;
+      if (hasSuccessFlash) {
+        assert(getComputedStyle(mainButtons[0], "::before").maskImage !== "none", "successful copy uses the checkmark on the button");
+      }
 
       if (window.__clipboardStubActive) {
         assert(window.__clipboardWrites.length === 1, "click writes to clipboard once");
@@ -73,7 +76,51 @@
         assert(copyBranchButton.classList.contains("flash-success"), "branch copy succeeds with the new Jira heading");
       }
     })
-    .then(function () {
+    .then(async function () {
+      const legacyHeader = document.getElementById("jira-issue-header");
+      const workItemHeader = document.getElementById("work-item-header").content.cloneNode(true);
+      legacyHeader.replaceWith(workItemHeader);
+      await new Promise(function (resolve) { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+
+      const actionRow = document.querySelector(".work-item-actions");
+      const buttons = [...actionRow.querySelectorAll("button")];
+      assert(countInjectedButtons(actionRow) === 2, "injects 2 buttons into the new work item header");
+      assert(buttons.every((button) => button.getBoundingClientRect().top === buttons[0].getBoundingClientRect().top), "aligns helper and native buttons in the new action row");
+      const copyText = actionRow.querySelector('[data-action="copy-text"]');
+      const copyBranch = actionRow.querySelector('[data-action="copy-branch"]');
+      assert(copyText?.parentElement === actionRow && copyText.nextElementSibling === copyBranch && actionRow.lastElementChild === copyBranch, "places both helper buttons directly at the end of the row");
+
+      const lateAction = document.createElement("button");
+      lateAction.textContent = "More";
+      actionRow.append(lateAction);
+      await new Promise(function (resolve) { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+      assert(lateAction.nextElementSibling === copyText && copyText?.nextElementSibling === copyBranch && actionRow.lastElementChild === copyBranch, "keeps the same helper buttons last when Jira adds an action");
+
+      const modal = document.createElement("section");
+      modal.setAttribute("role", "dialog");
+      modal.dataset.testid = "work-item-modal.modal-dialog";
+      modal.innerHTML = `
+        <div>
+          <div data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container">TAO-42</div>
+          <h1 data-testid="work.item.summary.heading">Fix dialog copy</h1>
+          <button data-testid="issue.views.issue-base.foundation.change-issue-type.button" aria-label="Bug"></button>
+        </div>`;
+      const modalActions = document.getElementById("work-item-header").content.querySelector(".work-item-actions").cloneNode(true);
+      modal.append(modalActions);
+      document.body.append(modal);
+      await new Promise(function (resolve) { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+
+      const modalText = modalActions.querySelector('[data-action="copy-text"]');
+      const modalBranch = modalActions.querySelector('[data-action="copy-branch"]');
+      assert(countInjectedButtons(modalActions) === 2 && modalText?.parentElement === modalActions && modalActions.lastElementChild === modalBranch, "adds both buttons to the separate modal action row");
+      if (modalText && modalBranch && window.__clipboardStubActive) {
+        modalText.click();
+        modalBranch.click();
+        await new Promise(function (resolve) { setTimeout(resolve, 20); });
+        assert(window.__clipboardWrites[3] === "TAO-42 Fix dialog copy", "copies the modal issue instead of the background issue");
+        assert(window.__clipboardWrites[4] === "bugfix/TAO-42-Fix_dialog_copy", "uses the modal issue type in the branch name");
+      }
+
       if (failed === 0) {
         lines.unshift("All smoke tests passed.");
       } else {

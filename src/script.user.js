@@ -2,24 +2,26 @@ const EXTENSION_TYPE = "jira-copy-comments";
 const FLASH_CLASS_SUCCESS = "flash-success";
 const FLASH_CLASS_ERROR = "flash-error";
 const TOAST_CLASS = "jcc-toast";
+const WORK_ITEM_MODAL_SELECTOR = '[data-testid="work-item-modal.modal-dialog"]';
 
 const SELECTORS = {
     issueKey: '[data-testid="issue.views.issue-base.foundation.breadcrumbs.breadcrumb-current-issue-container"]',
     issueSummary: '[data-testid="issue.views.issue-base.foundation.summary.heading"], h1[data-testid="work.item.summary.heading"]',
     bitbucketCreateBranch: 'a[href*="https://bitbucket.org/branch/create"]',
     issueHeaderContainer: "#jira-issue-header-actions > div > div",
+    workItemQuickAddGroup: `:is(#jira-issue-header, ${WORK_ITEM_MODAL_SELECTOR}) div:has(> div > [role="presentation"] > button[data-testid="work-item-quick-add.dropdown--trigger"])`,
     dialogHeaderContainer: "#jira-issue-header > div > div > div > div > div + div > div",
     issueTypeButton: '[data-testid="issue.views.issue-base.foundation.change-issue-type.button"]'
 };
 
 const ICONS = {
     copy: {
-        viewBox: "0 0 24 24",
+        viewBox: "2 2 20 20",
         strokeWidth: 2,
         path: "M4 7h16M4 12h16M4 17h10"
     },
     branch: {
-        viewBox: "0 0 24 24",
+        viewBox: "2 2 20 20",
         strokeWidth: 1.6,
         path: "M8.8 6A1.8 1.8 0 1 1 5.2 6A1.8 1.8 0 1 1 8.8 6ZM18.8 6A1.8 1.8 0 1 1 15.2 6A1.8 1.8 0 1 1 18.8 6ZM8.8 18A1.8 1.8 0 1 1 5.2 18A1.8 1.8 0 1 1 8.8 18ZM7 7.8V16.2M7 12h8a2 2 0 0 0 2-2V8.2"
     }
@@ -40,7 +42,7 @@ const ACTIONS = [
     }
 ];
 
-function formatBranchName(key, summary) {
+function formatBranchName(key, summary, issueScope) {
     const modified = key + "-" + summary.substring(0, 30)
         .replace("ä", "ae")
         .replace("ö", "oe")
@@ -49,17 +51,17 @@ function formatBranchName(key, summary) {
         .replace("&", "and")
         .replace(/[^\w-]/g, "_");
 
-    const prefix = getBranchPrefixFromPage();
+    const prefix = getBranchPrefix(issueScope);
     return prefix ? prefix + modified : modified;
 }
 
-function getBranchPrefixFromPage() {
-    const issueTypeFromButton = getIssueTypeFromIssueTypeButton();
+function getBranchPrefix(issueScope) {
+    const issueTypeFromButton = getIssueTypeFromIssueTypeButton(issueScope);
     if (issueTypeFromButton) {
         return getBranchPrefixForIssueType(issueTypeFromButton);
     }
 
-    const issueTypeFromBitbucketLink = getIssueTypeFromBitbucketLink();
+    const issueTypeFromBitbucketLink = getIssueTypeFromBitbucketLink(issueScope);
     if (issueTypeFromBitbucketLink) {
         return getBranchPrefixForIssueType(issueTypeFromBitbucketLink);
     }
@@ -67,8 +69,8 @@ function getBranchPrefixFromPage() {
     return "";
 }
 
-function getIssueTypeFromBitbucketLink() {
-    const createBranchAnchor = document.querySelector(SELECTORS.bitbucketCreateBranch);
+function getIssueTypeFromBitbucketLink(issueScope) {
+    const createBranchAnchor = issueScope.querySelector(SELECTORS.bitbucketCreateBranch);
     if (!createBranchAnchor) {
         return "";
     }
@@ -76,8 +78,8 @@ function getIssueTypeFromBitbucketLink() {
     return new URL(createBranchAnchor.href).searchParams.get("issueType");
 }
 
-function getIssueTypeFromIssueTypeButton() {
-    const issueTypeButton = document.querySelector(SELECTORS.issueTypeButton);
+function getIssueTypeFromIssueTypeButton(issueScope) {
+    const issueTypeButton = issueScope.querySelector(SELECTORS.issueTypeButton);
     if (!issueTypeButton) {
         return "";
     }
@@ -96,9 +98,9 @@ function getBranchPrefixForIssueType(issueType) {
     return issueTypePrefixMap[issueType] || "";
 }
 
-function getCurrentIssue() {
-    const keyNode = document.querySelector(SELECTORS.issueKey);
-    const summaryNode = document.querySelector(SELECTORS.issueSummary);
+function getCurrentIssue(issueScope) {
+    const keyNode = issueScope.querySelector(SELECTORS.issueKey);
+    const summaryNode = issueScope.querySelector(SELECTORS.issueSummary);
     if (!keyNode || !summaryNode) {
         return null;
     }
@@ -108,8 +110,7 @@ function getCurrentIssue() {
     };
 }
 
-async function copyToClipboard(key, summary, formatter) {
-    const message = formatter(key, summary);
+async function copyToClipboard(message) {
     try {
         await navigator.clipboard.writeText(message);
         return { success: true, message };
@@ -176,9 +177,7 @@ function createActionButton(action) {
     const button = document.createElement("button");
     button.dataset.type = EXTENSION_TYPE;
     button.dataset.action = action.id;
-    const iconWrapper = document.createElement("span");
-    iconWrapper.append(createIconElement(action.icon));
-    button.append(iconWrapper);
+    button.append(createIconElement(action.icon));
 
     let successStateTimeoutId = null;
     function clearSuccessState() {
@@ -200,7 +199,8 @@ function createActionButton(action) {
 
     button.addEventListener("click", async () => {
         clearSuccessState();
-        const issue = getCurrentIssue();
+        const issueScope = button.closest(WORK_ITEM_MODAL_SELECTOR) || document;
+        const issue = getCurrentIssue(issueScope);
         if (!issue) {
             button.classList.add("error");
             flashResult(button, false);
@@ -208,7 +208,8 @@ function createActionButton(action) {
             return;
         }
 
-        const result = await copyToClipboard(issue.key, issue.summary, action.format);
+        const message = action.format(issue.key, issue.summary, issueScope);
+        const result = await copyToClipboard(message);
         button.classList.toggle("error", !result.success);
         flashResult(button, result.success);
         if (result.success) {
@@ -221,30 +222,33 @@ function createActionButton(action) {
     return button;
 }
 
-function createActionContainer() {
-    const container = document.createElement("div");
-    container.dataset.type = EXTENSION_TYPE;
-    container.className = "jcc-n-container";
-    ACTIONS.forEach((action) => {
-        container.append(createActionButton(action));
-    });
-    return container;
-}
-
 function ensureButtonsAt(hostElement) {
     if (!hostElement) {
         return;
     }
 
-    const selector = '.jcc-n-container[data-type="' + EXTENSION_TYPE + '"]';
-    if (!hostElement.querySelector(selector)) {
-        hostElement.insertBefore(createActionContainer(), hostElement.firstChild);
+    let nextButton = null;
+    for (const action of ACTIONS.toReversed()) {
+        const selector = `button[data-type="${EXTENSION_TYPE}"][data-action="${action.id}"]`;
+        const button = hostElement.querySelector(selector) || createActionButton(action);
+        if (button.parentElement !== hostElement || button.nextElementSibling !== nextButton) {
+            hostElement.insertBefore(button, nextButton);
+        }
+        nextButton = button;
     }
 }
 
 function render() {
     ensureButtonsAt(document.querySelector(SELECTORS.issueHeaderContainer));
-    ensureButtonsAt(document.querySelector(SELECTORS.dialogHeaderContainer));
+
+    const quickAddGroups = document.querySelectorAll(SELECTORS.workItemQuickAddGroup);
+    for (const quickAddGroup of quickAddGroups) {
+        // Keep the helper buttons in Jira's shared action row so the Add button stays aligned.
+        ensureButtonsAt(quickAddGroup.parentElement);
+    }
+    if (!quickAddGroups.length) {
+        ensureButtonsAt(document.querySelector(SELECTORS.dialogHeaderContainer));
+    }
 }
 
 let renderScheduled = false;
